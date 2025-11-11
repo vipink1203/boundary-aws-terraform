@@ -1,11 +1,26 @@
 output "instance_id" {
-  description = "ID of the controller EC2 instance"
-  value       = aws_instance.controller.id
+  description = "ID of the controller EC2 instance (standalone mode only)"
+  value       = var.use_auto_scaling ? null : aws_instance.controller[0].id
 }
 
 output "private_ip" {
-  description = "Private IP address of the controller"
-  value       = aws_instance.controller.private_ip
+  description = "Private IP address of the controller (standalone mode only)"
+  value       = var.use_auto_scaling ? null : aws_instance.controller[0].private_ip
+}
+
+output "autoscaling_group_id" {
+  description = "ID of the Auto Scaling Group (ASG mode only)"
+  value       = var.use_auto_scaling ? aws_autoscaling_group.controller[0].id : null
+}
+
+output "autoscaling_group_arn" {
+  description = "ARN of the Auto Scaling Group (ASG mode only)"
+  value       = var.use_auto_scaling ? aws_autoscaling_group.controller[0].arn : null
+}
+
+output "launch_template_id" {
+  description = "ID of the Launch Template (ASG mode only)"
+  value       = var.use_auto_scaling ? aws_launch_template.controller[0].id : null
 }
 
 output "worker_token" {
