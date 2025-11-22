@@ -1,0 +1,303 @@
+# Production Configuration Example for HashiCorp Boundary on AWS
+# Copy this file to terraform.tfvars and customize for your environment
+
+#------------------------------------------------------------------------------
+# Environment Configuration
+#------------------------------------------------------------------------------
+
+environment = "production"
+aws_region  = "us-east-1"
+aws_profile = "default" # AWS CLI profile to use
+
+#------------------------------------------------------------------------------
+# Network Configuration
+#------------------------------------------------------------------------------
+
+# Option 1: Create New VPC (Recommended for new deployments)
+create_vpc              = true
+vpc_cidr                = "10.0.0.0/16"
+availability_zone_count = 3 # Deploy across 3 AZs for high availability
+enable_nat_gateway      = true
+enable_vpc_endpoints    = true # Enable VPC endpoints for cost savings
+enable_flow_logs        = true
+
+# Option 2: Use Existing VPC (Uncomment if using existing infrastructure)
+# create_vpc         = false
+# vpc_id             = "vpc-0123456789abcdef0"
+# public_subnet_ids  = ["subnet-0a1b2c3d", "subnet-4e5f6g7h", "subnet-8i9j0k1l"]
+# private_subnet_ids = ["subnet-1m2n3o4p", "subnet-5q6r7s8t", "subnet-9u0v1w2x"]
+# database_subnet_ids = ["subnet-3y4z5a6b", "subnet-7c8d9e0f", "subnet-1g2h3i4j"]
+
+#------------------------------------------------------------------------------
+# Database Configuration (PostgreSQL)
+#------------------------------------------------------------------------------
+
+# Option 1: Create New RDS Instance (Recommended for production)
+create_rds                    = true
+db_instance_class             = "db.r6g.xlarge" # 4 vCPU, 32 GB RAM
+db_multi_az                   = true            # Enable Multi-AZ for high availability
+db_allocated_storage          = 100             # Initial storage in GB
+db_max_allocated_storage      = 1000            # Max storage for autoscaling
+db_storage_type               = "gp3"
+db_engine_version             = "15.4"
+db_database_name              = "boundary"
+db_master_username            = "boundary"
+# db_master_password - Set via environment variable: TF_VAR_db_master_password
+
+# Backup Configuration
+db_backup_retention_period = 30 # Days to retain backups (7-35)
+db_backup_window           = "03:00-04:00"
+db_maintenance_window      = "sun:04:00-sun:05:00"
+db_deletion_protection     = true
+db_skip_final_snapshot     = false
+
+# Read Replicas (Optional - for read-heavy workloads)
+db_create_read_replica      = true
+db_read_replica_count       = 2
+db_read_replica_instance_class = "db.r6g.xlarge"
+
+# Monitoring
+db_enable_enhanced_monitoring    = true
+db_monitoring_interval           = 60 # seconds
+db_enable_performance_insights   = true
+db_performance_insights_retention = 7 # days (7 or 731)
+
+# CloudWatch Alarms
+db_create_cloudwatch_alarms = true
+db_cpu_utilization_threshold = 80
+db_freeable_memory_threshold = 1000000000 # 1 GB in bytes
+db_free_storage_threshold    = 10000000000 # 10 GB in bytes
+db_database_connections_threshold = 150
+
+# AWS Backup
+db_enable_aws_backup = true
+db_backup_schedule   = "cron(0 5 ? * * *)" # Daily at 5 AM UTC
+db_backup_lifecycle_delete_after = 30 # days
+
+# Option 2: Use Existing Database (Uncomment if using existing RDS)
+# create_rds  = false
+# db_endpoint = "boundary-db.c9z1x2y3a4b5.us-east-1.rds.amazonaws.com:5432"
+# # Database credentials via environment variables:
+# # TF_VAR_db_username and TF_VAR_db_password
+
+#------------------------------------------------------------------------------
+# Auto Scaling Configuration
+#------------------------------------------------------------------------------
+
+use_auto_scaling = true # Set to false for single-instance deployment
+
+# Controller Auto Scaling
+controller_desired_capacity = 2
+controller_min_size         = 2
+controller_max_size         = 4
+controller_instance_type    = "t3.large" # 2 vCPU, 8 GB RAM
+
+# Worker Auto Scaling
+worker_desired_capacity = 3
+worker_min_size         = 2
+worker_max_size         = 6
+worker_instance_type    = "t3.large" # 2 vCPU, 8 GB RAM
+
+# Auto Scaling Policies
+enable_autoscaling_policies   = true
+controller_cpu_high_threshold = 75 # Percent
+controller_cpu_low_threshold  = 25 # Percent
+worker_cpu_high_threshold     = 75 # Percent
+worker_cpu_low_threshold      = 25 # Percent
+
+# Health Checks
+health_check_type          = "ELB" # ELB or EC2
+health_check_grace_period  = 300   # seconds
+
+#------------------------------------------------------------------------------
+# Instance Configuration
+#------------------------------------------------------------------------------
+
+# AMI IDs (Create custom AMIs with Boundary pre-installed)
+controller_ami_id = "ami-0123456789abcdef0" # Replace with your controller AMI
+worker_ami_id     = "ami-fedcba9876543210" # Replace with your worker AMI
+
+# SSH Configuration
+ssh_key_name = "boundary-prod-key" # Your AWS SSH key pair name
+
+# Instance Volumes
+root_volume_size = 50  # GB
+root_volume_type = "gp3"
+
+# Monitoring
+enable_detailed_monitoring = true
+
+#------------------------------------------------------------------------------
+# Boundary Application Configuration
+#------------------------------------------------------------------------------
+
+boundary_version = "0.15.0+ent" # Use +ent suffix for Enterprise
+
+# License (provide via file or environment variable)
+boundary_license_path = "./licenses/boundary.hclic"
+# Or set via environment variable: TF_VAR_boundary_license
+
+# Initial Admin User
+initial_admin_username = "admin"
+# initial_admin_password - Set via environment variable: TF_VAR_initial_admin_password
+# IMPORTANT: Change this password immediately after first login!
+
+#------------------------------------------------------------------------------
+# Load Balancer Configuration
+#------------------------------------------------------------------------------
+
+# ALB Settings
+enable_deletion_protection = true
+alb_internal               = false # Set true for internal-only access
+
+# SSL/TLS Configuration
+ssl_policy = "ELBSecurityPolicy-TLS13-1-2-2021-06" # TLS 1.3 + 1.2
+
+# Option 1: Use existing ACM certificate
+# certificate_arn = "arn:aws:acm:us-east-1:123456789012:certificate/12345678-1234-1234-1234-123456789012"
+
+# Option 2: Use self-signed certificate (auto-generated)
+certificate_arn    = null # Will create self-signed cert
+domain_name        = "boundary.example.com"
+organization_name  = "Your Organization"
+
+# Health Checks
+controller_health_check_path = "/v1/auth-methods"
+worker_health_check_path     = "/"
+health_check_interval        = 30 # seconds
+health_check_timeout         = 5  # seconds
+healthy_threshold            = 2
+unhealthy_threshold          = 3
+
+# Target Group Settings
+deregistration_delay           = 30    # seconds
+enable_stickiness              = true
+session_stickiness_duration    = 86400 # 24 hours in seconds
+
+# Worker Ports
+worker_port_start = 9000
+worker_port_count = 100 # Ports 9000-9099
+
+# Access Logging
+enable_access_logs         = true
+access_logs_retention_days = 90 # days
+
+#------------------------------------------------------------------------------
+# Security Configuration
+#------------------------------------------------------------------------------
+
+# WAF (Web Application Firewall) - Optional
+enable_waf = false
+# If enabled, create WAF Web ACL separately and provide ARN:
+# waf_acl_arn = "arn:aws:wafv2:us-east-1:123456789012:global/webacl/boundary-waf/12345678-1234-1234-1234-123456789012"
+
+# VPC Endpoints for AWS Services
+interface_vpc_endpoints = [
+  "ec2",
+  "kms",
+  "logs",
+  "ssm",
+  "secretsmanager",
+  "rds"
+]
+
+#------------------------------------------------------------------------------
+# Monitoring and Alerting
+#------------------------------------------------------------------------------
+
+enable_cloudwatch_alarms = true
+
+# Alarm Thresholds
+target_response_time_threshold = 2   # seconds
+error_5xx_threshold            = 10  # count
+
+# SNS Topic for Alerts (create separately)
+# alarm_actions = ["arn:aws:sns:us-east-1:123456789012:boundary-alerts"]
+alarm_actions = [] # Empty list = no notifications
+
+#------------------------------------------------------------------------------
+# KMS Encryption Keys
+#------------------------------------------------------------------------------
+
+# KMS keys are created automatically by this configuration
+# You can optionally provide existing KMS key ARNs:
+
+# root_kms_key_arn = "arn:aws:kms:us-east-1:123456789012:key/12345678-1234-1234-1234-123456789012"
+# worker_auth_kms_key_arn = "arn:aws:kms:us-east-1:123456789012:key/22345678-1234-1234-1234-123456789012"
+# recovery_kms_key_arn = "arn:aws:kms:us-east-1:123456789012:key/32345678-1234-1234-1234-123456789012"
+
+kms_key_deletion_window = 10 # days
+
+#------------------------------------------------------------------------------
+# Tags (Applied to All Resources)
+#------------------------------------------------------------------------------
+
+common_tags = {
+  Project     = "HashiCorp Boundary"
+  Environment = "Production"
+  ManagedBy   = "Terraform"
+  Owner       = "Security Team"
+  CostCenter  = "Security"
+  Compliance  = "SOC2"
+  Backup      = "Required"
+}
+
+#------------------------------------------------------------------------------
+# Remote State Backend (Configure backend.tf separately)
+#------------------------------------------------------------------------------
+
+# Bootstrap the state backend first using modules/remote_state_backend
+# state_bucket_name = "your-org-boundary-terraform-state"
+# lock_table_name   = "terraform-state-lock"
+
+#------------------------------------------------------------------------------
+# Optional: Secrets Manager Integration
+#------------------------------------------------------------------------------
+
+# Store sensitive values in AWS Secrets Manager and reference them:
+#
+# data "aws_secretsmanager_secret_version" "db_password" {
+#   secret_id = "boundary/production/db_password"
+# }
+#
+# db_master_password = data.aws_secretsmanager_secret_version.db_password.secret_string
+
+#------------------------------------------------------------------------------
+# IMPORTANT SECURITY NOTES
+#------------------------------------------------------------------------------
+
+# 1. Never commit terraform.tfvars to version control
+# 2. Use environment variables for sensitive values:
+#    export TF_VAR_db_master_password="YourSecurePassword"
+#    export TF_VAR_initial_admin_password="YourAdminPassword"
+#    export TF_VAR_boundary_license="$(cat boundary.hclic)"
+#
+# 3. Enable MFA for AWS accounts
+# 4. Use AWS Secrets Manager or SSM Parameter Store for secrets
+# 5. Rotate credentials regularly
+# 6. Enable CloudTrail for audit logging
+# 7. Review and update security groups regularly
+# 8. Enable GuardDuty for threat detection
+# 9. Implement least privilege IAM policies
+# 10. Use private subnets for all sensitive resources
+
+#------------------------------------------------------------------------------
+# Cost Optimization Tips
+#------------------------------------------------------------------------------
+
+# Development/Testing Environment:
+# - Set use_auto_scaling = false
+# - Use smaller instance types (t3.medium)
+# - Set db_multi_az = false
+# - Set db_create_read_replica = false
+# - Set availability_zone_count = 2
+# - Set enable_deletion_protection = false
+# - Use t3/t4g instances instead of r6g for RDS
+#
+# Production Cost Savings:
+# - Purchase Reserved Instances or Savings Plans
+# - Use GP3 instead of io1/io2 EBS volumes
+# - Enable S3 lifecycle policies for logs
+# - Use VPC Endpoints to reduce data transfer
+# - Right-size instances based on CloudWatch metrics
+# - Consider Spot Instances for non-critical workers
